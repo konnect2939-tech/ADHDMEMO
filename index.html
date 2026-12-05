@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>메모</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <button id="btn-back" class="icon only-mobile" data-i18n-title="back">←</button>
+  <h1 class="brand" data-i18n="appName">메모</h1>
+  <input id="search" type="search" autocomplete="off" data-i18n-ph="searchPlaceholder" data-i18n-title="searchPlaceholder">
+  <button id="btn-new" class="primary" data-i18n-title="newMemoHint"><span data-i18n="newMemo"></span></button>
+  <button id="btn-tpl" class="tpl-top" data-i18n="tplButton" data-i18n-title="tplButtonHint"></button>
+  <details class="menu" id="menu">
+    <summary class="icon" data-i18n-title="menu">⋯</summary>
+    <div class="menu-panel">
+      <button id="btn-import" data-i18n="import"></button>
+      <button id="btn-export-all" data-i18n="exportAll"></button>
+      <button id="btn-lock-settings" data-i18n="lockSettings"></button>
+      <button id="btn-auth" data-i18n="authMenu"></button>
+      <hr>
+      <button id="btn-theme"></button>
+      <div class="row"><span data-i18n="fontSize"></span><button id="btn-font-down">A−</button><button id="btn-font-up">A+</button></div>
+      <button id="btn-lang">한국어 / English</button>
+      <hr>
+      <p class="hint" data-i18n="shortcuts"></p>
+    </div>
+  </details>
+  <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+</header>
+
+<div id="banner" class="banner" hidden></div>
+
+<main class="layout">
+  <aside class="sidebar">
+    <p id="week-count" class="week-count"></p>
+    <details class="filters" id="filters">
+      <summary data-i18n="filters"></summary>
+      <div class="filter-row">
+        <label><span data-i18n="dateFrom"></span><input id="f-from" type="date"></label>
+        <label><span data-i18n="dateTo"></span><input id="f-to" type="date"></label>
+        <label><span data-i18n="source"></span>
+          <select id="f-source">
+            <option value="" data-i18n="sourceAll"></option>
+            <option value="local" data-i18n="source_local"></option>
+            <option value="file" data-i18n="source_file"></option>
+          </select>
+        </label>
+        <button id="f-reset" data-i18n="filterReset"></button>
+      </div>
+    </details>
+    <div id="tag-bar" class="tag-bar" hidden></div>
+    <ul id="memo-list" class="memo-list"></ul>
+    <p id="empty-list" class="empty" hidden></p>
+  </aside>
+
+  <section class="editor">
+    <div id="no-memo" class="empty-editor"><p data-i18n="noMemoSelected"></p></div>
+    <div id="locked-pane" class="empty-editor" hidden>
+      <div><p data-i18n="lockedPane"></p><button id="btn-unlock" class="primary" data-i18n="lockUnlockTitle"></button></div>
+    </div>
+    <div id="memo-pane" class="memo-pane" hidden>
+      <div class="editor-head">
+        <div id="toolbar" class="toolbar" role="toolbar">
+          <button data-fmt="h" data-i18n-title="fmtHeading">H</button>
+          <button data-fmt="bold" data-i18n-title="fmtBold"><b>B</b></button>
+          <button data-fmt="ul" data-i18n-title="fmtList">•</button>
+          <button data-fmt="task" data-i18n-title="fmtTask">☑</button>
+          <button data-fmt="link" data-i18n-title="fmtLink">🔗</button>
+          <button data-fmt="memoLink" data-i18n-title="fmtMemoLink">[[ ]]</button>
+          <button data-fmt="template" data-i18n="tplButton"></button>
+        </div>
+        <div class="editor-actions">
+          <button id="btn-mode"></button>
+          <button id="btn-pin"></button>
+          <button id="btn-lock"></button>
+          <button id="btn-export" data-i18n-title="exportOne">.md</button>
+          <button id="btn-delete" class="danger" data-i18n="delete"></button>
+        </div>
+      </div>
+      <textarea id="content" spellcheck="false" data-i18n-ph="contentPlaceholder" data-i18n-title="contentPlaceholder"></textarea>
+      <article id="preview" class="preview" hidden></article>
+      <div id="related" class="related" hidden>
+        <div id="similar-box" hidden><span class="related-label" data-i18n="similar"></span><span id="similar-list"></span></div>
+        <div id="backlink-box" hidden><span class="related-label" data-i18n="backlinks"></span><span id="backlink-list"></span></div>
+      </div>
+      <footer class="meta"><span id="meta-tags"></span><span id="meta-time"></span><span id="save-state"></span></footer>
+    </div>
+  </section>
+</main>
+
+<dialog id="tpl-dialog" class="lock-dialog tpl-dialog" aria-labelledby="tpl-title">
+  <form method="dialog" class="lock-close"><button data-i18n-title="close">✕</button></form>
+  <h2 id="tpl-title"></h2>
+  <div id="tpl-body" class="tpl-body"></div>
+</dialog>
+
+<dialog id="lock-dialog" class="lock-dialog">
+  <form method="dialog" class="lock-close"><button data-i18n-title="close">✕</button></form>
+  <h2 id="lock-title"></h2>
+  <div id="lock-tabs" class="lock-tabs"></div>
+  <p id="lock-msg" class="lock-msg" aria-live="polite"></p>
+  <div id="lock-body" class="lock-body"></div>
+</dialog>
+
+<dialog id="auth-dialog" class="lock-dialog" aria-labelledby="auth-title">
+  <form method="dialog" class="lock-close"><button data-i18n-title="close">✕</button></form>
+  <h2 id="auth-title"></h2>
+  <p id="auth-msg" class="lock-msg" aria-live="polite"></p>
+  <div id="auth-main" class="auth-view">
+    <button type="button" class="auth-wide" data-provider="google" data-i18n="authGoogle"></button>
+    <button type="button" class="auth-wide" data-provider="kakao" data-i18n="authKakao"></button>
+    <p class="auth-divider"><span data-i18n="authOr"></span></p>
+    <div id="auth-tabs" class="lock-tabs auth-tabs">
+      <button type="button" class="tab" data-mode="signin" data-i18n="authTabSignIn"></button>
+      <button type="button" class="tab" data-mode="signup" data-i18n="authTabSignUp"></button>
+      <button type="button" class="tab" data-mode="reset" data-i18n="authTabReset"></button>
+    </div>
+    <form id="auth-form" class="auth-view">
+      <label class="auth-field"><span data-i18n="authEmail"></span><input id="auth-email" type="email" name="email" autocomplete="email" required></label>
+      <label class="auth-field" id="auth-pw-row"><span data-i18n="authPassword"></span><input id="auth-password" type="password" name="password" autocomplete="current-password" minlength="6"></label>
+      <button type="submit" id="auth-submit" class="primary auth-wide"></button>
+    </form>
+    <p class="muted" data-i18n="authLocalNote"></p>
+  </div>
+  <form id="auth-newpw" class="auth-view" hidden>
+    <label class="auth-field"><span data-i18n="authNewPassword"></span><input id="auth-newpw-input" type="password" name="new-password" autocomplete="new-password" minlength="6" required></label>
+    <button type="submit" id="auth-newpw-submit" class="primary auth-wide" data-i18n="authSavePassword"></button>
+  </form>
+  <div id="auth-account" class="auth-view" hidden>
+    <p id="auth-user"></p>
+    <button type="button" id="auth-signout" class="auth-wide" data-i18n="authSignOut"></button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-action" hidden></button></div>
+
+<script src="js/vendor/marked.min.js"></script>
+<script src="js/vendor/purify.min.js"></script>
+<script src="js/api.js"></script>
+<script src="js/search.js"></script>
+<script src="js/import.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/lock.js"></script>
+<script src="js/vendor/supabase.js"></script>
+<script src="js/config.js"></script>
+<script src="js/auth.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/templates.js"></script>
+<script src="js/memo.js"></script>
+</body>
+</html>

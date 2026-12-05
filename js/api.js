@@ -1,0 +1,122 @@
+// 저장소 계층: 브라우저(localStorage)에 먼저 저장. 로그인하면 sync.js가 바뀐 것을 서버에 올림 (Api.onWrite)
+const Api = (() => {
+  const KEY = 'memo.v1.memos';
+  const TPL_KEY = 'memo.v1.templates';
+  const UI_KEY = 'memo.v1.ui'; // memo.js가 마지막으로 연 메모 id(currentId)를 저장하는 곳
+  const TRASH_DAYS = 30;
+  const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const read = key => { try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; } };
+  let memos = read(KEY), templates = read(TPL_KEY);
+  // 용량 초과 시 throw → 호출 쪽에서 사용자에게 알림 (메모 유실 방지)
+  const persist = () => localStorage.setItem(KEY, JSON.stringify(memos));
+  const persistTpl = () => localStorage.setItem(TPL_KEY, JSON.stringify(templates));
+  const now = () => new Date().toISOString();
+  // 처음부터 UUID → 나중에 계정 연결 시 업로드해도 id 충돌 없음
+  const newId = () => crypto.randomUUID();
+  const find = id => memos.find(m => m.id === id);
+  const findTpl = id => templates.find(x => x.id === id);
+  const keep = limit => x => !x.deleted_at || new Date(x.deleted_at).getTime() > limit;
+  // 저장할 때마다 sync.js에 알림 (로그인 안 했으면 아무것도 안 함)
+  const wrote = (table, rec) => api.onWrite && api.onWrite(table, { ...rec });
+
+  // 시제품 초기 데이터의 짧은 id → UUID로 한 번 변환 ([[링크]]는 제목 기준이라 영향 없음)
+  const renamed = {};
+  for (const m of memos) if (!UUID_RE.test(m.id)) { renamed[m.id] = newId(); m.id = renamed[m.id]; }
+  if (Object.keys(renamed).length) {
+    try {
+      persist();
+      const ui = JSON.parse(localStorage.getItem(UI_KEY) || 'null');
+      if (ui && renamed[ui.currentId]) localStorage.setItem(UI_KEY, JSON.stringify({ ...ui, currentId: renamed[ui.currentId] }));
+    } catch { /* 저장 실패 시 다음 실행 때 다시 변환 */ }
+  }
+
+  // 다른 탭에서 바뀌면 다시 읽고 알려줌 (실시간 동기화 흉내)
+  const listeners = { [KEY]: [], [TPL_KEY]: [] };
+  if (typeof window !== 'undefined') window.addEventListener('storage', e => {
+    if (e.key === KEY) memos = read(KEY);
+    else if (e.key === TPL_KEY) templates = read(TPL_KEY);
+    else return;
+    listeners[e.key].forEach(cb => cb());
+  });
+
+  const api = {
+    onWrite: null, // (table, record) => {} — sync.js가 설정
+    // 삭제(deleted_at)된 메모는 목록·검색에서 제외
+    list: () => memos.filter(m => !m.deleted_at),
+    get: id => { const m = find(id); return m && !m.deleted_at ? m : undefined; },
+    findByExternal: (source, externalId) => memos.find(m => m.source === source && m.external_id === externalId),
+    create(fields = {}) {
+      const t = now();
+      const m = { id: newId(), content: '', title: '', tags: [], pinned: false, locked: false,
+        source: 'local', external_id: null, created_at: t, updated_at: t, deleted_at: null, ...fields };
+      memos.push(m);
+      persist();
+      wrote('memos', m);
+      return m;
+    },
+    update(id, patch) {
+      const m = find(id);
+      if (!m) return null;
+      Object.assign(m, patch, { updated_at: now() });
+      persist();
+      wrote('memos', m);
+      return m;
+    },
+    // 소프트 삭제 → 30일 뒤 purge()에서 실제 삭제
+    remove(id) { const m = find(id); if (m) { m.deleted_at = m.updated_at = now(); persist(); wrote('memos', m); } },
+    restore(id) { const m = find(id); if (m) { m.deleted_at = null; m.updated_at = now(); persist(); wrote('memos', m); } },
+    // 빈 메모처럼 남길 이유가 없는 것은 바로 삭제 (서버에 올라간 적 있으면 서버에는 삭제 표시)
+    destroy(id) {
+      const m = find(id);
+      memos = memos.filter(x => x.id !== id);
+      persist();
+      if (m) wrote('memos', { ...m, deleted_at: now(), updated_at: now() });
+    },
+    purge() {
+      const limit = Date.now() - TRASH_DAYS * 864e5;
+      const before = memos.length, tplBefore = templates.length;
+      memos = memos.filter(keep(limit));
+      templates = templates.filter(keep(limit));
+      if (memos.length !== before) persist();
+      if (templates.length !== tplBefore) persistTpl();
+    },
+    onChange(cb) { listeners[KEY].push(cb); },
+
+    // ---------- 사용자 템플릿 ----------
+    listTemplates: () => templates.filter(x => !x.deleted_at).sort((a, b) => a.name.localeCompare(b.name)),
+    getTemplate: id => { const x = findTpl(id); return x && !x.deleted_at ? x : undefined; },
+    createTemplate(fields = {}) {
+      const t = now();
+      const x = { id: newId(), name: '', content: '', created_at: t, updated_at: t, deleted_at: null, ...fields };
+      templates.push(x);
+      persistTpl();
+      wrote('templates', x);
+      return x;
+    },
+    updateTemplate(id, patch) {
+      const x = findTpl(id);
+      if (!x) return null;
+      Object.assign(x, patch, { updated_at: now() });
+      persistTpl();
+      wrote('templates', x);
+      return x;
+    },
+    removeTemplate(id) { const x = findTpl(id); if (x) { x.deleted_at = x.updated_at = now(); persistTpl(); wrote('templates', x); } },
+    // 예시 템플릿은 처음 한 번만 (저장소 키가 한 번도 없었을 때) → 지워도 다시 생기지 않음
+    seedTemplate(fields) {
+      if (localStorage.getItem(TPL_KEY) !== null) return;
+      this.createTemplate(fields);
+    },
+    onTemplatesChange(cb) { listeners[TPL_KEY].push(cb); },
+
+    // ---------- 동기화용 (sync.js) ----------
+    // 삭제 표시된 것까지 전부
+    all: table => (table === 'memos' ? memos : templates).map(x => ({ ...x })),
+    // 서버에서 받은 행으로 바꾼 목록을 저장하고 화면에 알림 (onWrite는 부르지 않음 → 다시 올리지 않음)
+    replaceAll(table, list) {
+      if (table === 'memos') { memos = list; persist(); listeners[KEY].forEach(cb => cb()); }
+      else { templates = list; persistTpl(); listeners[TPL_KEY].forEach(cb => cb()); }
+    },
+  };
+  return api;
+})();

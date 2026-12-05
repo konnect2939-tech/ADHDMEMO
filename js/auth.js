@@ -1,0 +1,161 @@
+// 로그인: 구글 · 카카오 · 이메일+비밀번호 (Supabase Auth)
+// 익명 = 로컬 전용 (docs/decisions/0002): 로그인한 적 없는 사용자는 Supabase에 요청을 한 번도 보내지 않는다.
+// 클라이언트는 ① 사용자가 로그인 창에서 실제로 버튼을 누를 때 ② 저장된 세션이 있을 때
+// ③ 주소에 로그인 콜백(OAuth·메일 인증·비밀번호 재설정 링크)이 있을 때만 만든다.
+// flowType은 기본값 implicit → 메일 링크를 다른 브라우저에서 열어도 동작 (PKCE는 같은 브라우저 필요)
+const Auth = (() => {
+  const $ = id => document.getElementById(id);
+  const t = (k, v) => I18n.t(k, v);
+  const SESSION_KEY = `sb-${new URL(Config.SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+  const NUDGE_KEY = 'memo.v1.authNudged';
+  const NUDGE_AT = 10;
+  let sb = null, user = null, mode = 'signin', view = 'main';
+  const listeners = [];
+
+  const hasStoredSession = () => !!localStorage.getItem(SESSION_KEY);
+  const urlParams = () => new URLSearchParams(location.hash.slice(1) + '&' + location.search.slice(1));
+  const hasCallback = () => ['access_token', 'code', 'error', 'error_description'].some(k => urlParams().has(k));
+  const redirectTo = () => location.origin + location.pathname;
+
+  function emit(u) { listeners.forEach(cb => { try { cb(u); } catch (e) { console.error(e); } }); }
+
+  function client() {
+    if (sb) return sb;
+    sb = supabase.createClient(Config.SUPABASE_URL, Config.SUPABASE_KEY);
+    // 콜백 안에서 다른 supabase 함수를 await 하지 않는다 (공식 문서: 교착 위험)
+    sb.auth.onAuthStateChange((event, session) => {
+      const prev = user?.id;
+      user = session?.user ?? null;
+      if (event === 'PASSWORD_RECOVERY') setTimeout(() => open('newpw'), 0);
+      if (event === 'INITIAL_SESSION' || prev !== user?.id) emit(user);
+      if ($('auth-dialog').open && view !== 'newpw') render();
+    });
+    return sb;
+  }
+
+  // ---------- 화면 ----------
+  const msg = s => { $('auth-msg').textContent = s || ''; };
+
+  function errorText(e) {
+    const map = {
+      invalid_credentials: 'authErrCredentials', email_not_confirmed: 'authErrNotConfirmed',
+      weak_password: 'authErrWeak', same_password: 'authErrSame',
+      user_already_exists: 'authErrExists', email_exists: 'authErrExists',
+      email_address_invalid: 'authErrEmail',
+      over_email_send_rate_limit: 'authErrRate', over_request_rate_limit: 'authErrRate',
+      sync_pending: 'authErrPending',
+    };
+    if (map[e?.code]) return t(map[e.code]);
+    if (e?.name === 'AuthRetryableFetchError' || !navigator.onLine) return t('authErrNetwork');
+    return t('authErrGeneric');
+  }
+
+  function render() {
+    if (user && view === 'main') view = 'account';
+    if (!user && view === 'account') view = 'main';
+    $('auth-title').textContent = t({ main: 'authTitle', account: 'authAccountTitle', newpw: 'authNewPasswordTitle' }[view]);
+    $('auth-main').hidden = view !== 'main';
+    $('auth-account').hidden = view !== 'account';
+    $('auth-newpw').hidden = view !== 'newpw';
+    $('auth-user').textContent = user ? t('authSignedInAs', { email: user.email || '' }) : '';
+    document.querySelectorAll('#auth-tabs .tab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+    const pw = $('auth-password');
+    $('auth-pw-row').hidden = mode === 'reset';
+    pw.required = mode !== 'reset';
+    pw.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    $('auth-submit').textContent = t({ signin: 'authSignIn', signup: 'authSignUp', reset: 'authSendReset' }[mode]);
+  }
+
+  function open(v = 'main') {
+    view = v;
+    msg('');
+    render();
+    const dlg = $('auth-dialog');
+    if (!dlg.open) dlg.showModal();
+  }
+
+  // 요청 중에는 버튼을 막고, 실패하면 사람이 읽을 수 있는 문구만 보여 준다
+  async function run(btn, fn) {
+    btn.disabled = true;
+    msg('');
+    try { await fn(); }
+    catch (e) { msg(errorText(e)); }
+    finally { btn.disabled = false; }
+  }
+  const ok = ({ data, error }) => { if (error) throw error; return data; };
+
+  async function submitMain(e) {
+    e.preventDefault();
+    const email = $('auth-email').value.trim(), password = $('auth-password').value;
+    await run($('auth-submit'), async () => {
+      const auth = client().auth;
+      if (mode === 'signin') {
+        ok(await auth.signInWithPassword({ email, password }));
+        $('auth-password').value = '';
+        msg(t('authSignedIn'));
+      } else if (mode === 'signup') {
+        const data = ok(await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo() } }));
+        $('auth-password').value = '';
+        msg(t(data.session ? 'authSignedIn' : 'authCheckEmail'));
+      } else {
+        ok(await auth.resetPasswordForEmail(email, { redirectTo: redirectTo() }));
+        msg(t('authResetSent'));
+      }
+    });
+  }
+
+  async function submitNewPassword(e) {
+    e.preventDefault();
+    await run($('auth-newpw-submit'), async () => {
+      ok(await client().auth.updateUser({ password: $('auth-newpw-input').value }));
+      $('auth-newpw-input').value = '';
+      view = 'account';
+      render();
+      msg(t('authPasswordChanged'));
+    });
+  }
+
+  // 로그아웃 전에 동기화 코드가 할 일(남은 변경 올리기 등)을 먼저 끝낸다
+  async function signOut() {
+    if (!sb) return;
+    if (api.beforeSignOut) await api.beforeSignOut();
+    ok(await sb.auth.signOut());
+  }
+
+  // 메모가 10개 이상 쌓였는데 로그인 안 했으면 한 번만 부드럽게 안내
+  function nudge(count, show) {
+    if (count < NUDGE_AT || user || hasStoredSession() || localStorage.getItem(NUDGE_KEY)) return;
+    localStorage.setItem(NUDGE_KEY, '1');
+    show(t('authNudge'), { label: t('authNudgeAction'), run: () => open() });
+  }
+
+  async function init() {
+    $('btn-auth').onclick = () => open();
+    $('auth-tabs').addEventListener('click', e => {
+      const b = e.target.closest('.tab');
+      if (b) { mode = b.dataset.mode; msg(''); render(); }
+    });
+    document.querySelectorAll('#auth-main [data-provider]').forEach(b => {
+      b.onclick = () => run(b, async () => ok(await client().auth.signInWithOAuth({ provider: b.dataset.provider, options: { redirectTo: redirectTo() } })));
+    });
+    $('auth-form').addEventListener('submit', submitMain);
+    $('auth-newpw').addEventListener('submit', submitNewPassword);
+    $('auth-signout').onclick = () => run($('auth-signout'), async () => { await signOut(); location.reload(); }); // 새로 읽어서 이 브라우저의 메모 목록을 비움
+
+    if (!hasStoredSession() && !hasCallback()) { emit(null); return; } // 익명: 네트워크 요청 0
+    const callbackError = urlParams().get('error_description') || urlParams().get('error');
+    const fromCallback = hasCallback();
+    await client().auth.initialize();
+    if (fromCallback) history.replaceState(null, '', location.pathname); // 토큰·코드가 주소에 남지 않게
+    if (callbackError) { open(); msg(t('authErrLink')); } // 만료된 메일 링크, 로그인 취소, 공급자 설정 안 됨 등
+  }
+
+  const api = {
+    init, open, signOut, nudge,
+    client: () => sb,
+    user: () => user,
+    onChange: cb => { listeners.push(cb); },
+    beforeSignOut: null, // async () => {} — 동기화 코드가 설정
+  };
+  return api;
+})();
