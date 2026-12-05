@@ -138,6 +138,12 @@ const Auth = (() => {
     document.querySelectorAll('#auth-main [data-provider]').forEach(b => {
       b.onclick = () => run(b, async () => ok(await client().auth.signInWithOAuth({ provider: b.dataset.provider, options: { redirectTo: redirectTo() } })));
     });
+    // 비밀번호 보기 👁: 입력 type만 바꿈
+    $('auth-pw-toggle').onclick = () => {
+      const show = $('auth-password').type === 'password';
+      $('auth-password').type = show ? 'text' : 'password';
+      $('auth-pw-toggle').setAttribute('aria-pressed', String(show));
+    };
     $('auth-form').addEventListener('submit', submitMain);
     $('auth-newpw').addEventListener('submit', submitNewPassword);
     $('auth-signout').onclick = () => run($('auth-signout'), async () => { await signOut(); location.reload(); }); // 새로 읽어서 이 브라우저의 메모 목록을 비움

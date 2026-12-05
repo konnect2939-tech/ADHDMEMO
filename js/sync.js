@@ -4,7 +4,7 @@ const Sync = (() => {
   const PENDING_KEY = 'memo.v1.pending';   // { memos: {id: 기록}, templates: {id: 기록} } 아직 못 올린 것
   const STATE_KEY = 'memo.v1.sync';        // { userId, pulled: { memos: 시각, templates: 시각 } }
   const COLS = {
-    memos: ['id', 'content', 'title', 'tags', 'pinned', 'locked', 'source', 'external_id', 'created_at', 'updated_at', 'deleted_at'],
+    memos: ['id', 'content', 'title', 'tags', 'pinned', 'locked', 'source', 'external_id', 'template_id', 'created_at', 'updated_at', 'deleted_at'],
     templates: ['id', 'name', 'content', 'created_at', 'updated_at', 'deleted_at'],
   };
   const TABLES = Object.keys(COLS);

@@ -4,11 +4,11 @@
   const t = (k, v) => I18n.t(k, v);
   const UI_KEY = 'memo.v1.ui';
   const TASK_RE = /^(\s*(?:[-*+]|\d+\.)\s+\[)([ xX])(\])/gm;
-  const THEMES = ['system', 'light', 'dark'];
+  const VIEWS = ['home', 'templates', 'search', 'settings'];
   const narrow = matchMedia('(max-width: 720px)');
 
   const readJson = key => { try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; } };
-  const ui = { currentId: null, mode: 'edit', lang: null, theme: 'system', fontScale: 1, ...readJson(UI_KEY) };
+  const ui = { currentId: null, mode: 'edit', view: 'home', lang: null, theme: 'system', fontScale: 1, ...readJson(UI_KEY) };
   const saveUi = () => localStorage.setItem(UI_KEY, JSON.stringify(ui));
   const current = () => (ui.currentId && Api.get(ui.currentId)) || null;
   const filters = { query: '', tag: null, from: '', to: '', source: '' };
@@ -30,6 +30,7 @@
     const rest = m.content.split('\n').filter(l => l.trim()).slice(1).join('\n');
     return Search.plain(rest).replace(/\s+/g, ' ').slice(0, 120);
   }
+  const fmtTime = iso => new Intl.DateTimeFormat(I18n.lang, { timeStyle: 'short' }).format(new Date(iso));
   const fmtDate = iso => new Intl.DateTimeFormat(I18n.lang, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
   const lineStart = (v, s) => (s ? v.lastIndexOf('\n', s - 1) + 1 : 0);
 
@@ -49,8 +50,29 @@
   function applyPrefs() {
     document.documentElement.dataset.theme = ui.theme;
     document.documentElement.style.setProperty('--font-scale', ui.fontScale);
-    $('btn-theme').textContent = `${t('theme')}: ${t('theme_' + ui.theme)}`;
+    const seg = (id, val) => $(id).querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(val))));
+    seg('seg-theme', ui.theme); seg('seg-font', ui.fontScale); seg('seg-lang', I18n.lang);
   }
+
+  // 화면 전환: 홈 · 템플릿 · 검색 · 설정 (라우터 없이 body 클래스로)
+  function showView(v) {
+    if (!VIEWS.includes(v)) v = 'home';
+    ui.view = v;
+    saveUi();
+    document.body.classList.remove(...VIEWS.map(x => 'view-' + x));
+    document.body.classList.add('view-' + v);
+    document.querySelectorAll('[data-view]').forEach(b => (b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current')));
+    if (v === 'templates') renderTemplates();
+    $('login-strip').hidden = !!Auth.user();
+    $('auth-row-label').textContent = Auth.user()?.email || t('authMenu');
+  }
+  // 폰에서 편집 화면을 닫고 목록 쪽 화면으로
+  function leaveEditor(v) {
+    if (narrow.matches && current()) goBack();
+    document.body.classList.remove('show-editor');
+    showView(v);
+  }
+  const renderTemplates = () => Templates.renderCards($('tpl-cards'), useTemplate);
 
   // ---------- 렌더링 ----------
   // 연속 기록(streak) 대신 "이번 주 기록 N개" — 끊겨도 부담 없게
@@ -80,26 +102,71 @@
     for (const [g, n] of tags) chip(`#${g} ${n}`, g);
   }
 
+  // 찾은 글자를 <mark>로 (텍스트 노드로만 만들어 사용자 내용이 HTML로 해석되지 않게)
+  function highlight(el, text, query) {
+    const words = (query || '').toLowerCase().split(/\s+/).filter(w => w && !w.startsWith('#'));
+    const low = text.toLowerCase();
+    let i = 0;
+    while (words.length) {
+      let at = -1, len = 0;
+      for (const w of words) { const p = low.indexOf(w, i); if (p >= 0 && (at < 0 || p < at)) { at = p; len = w.length; } }
+      if (at < 0) break;
+      el.append(text.slice(i, at));
+      const mk = document.createElement('mark'); mk.textContent = text.slice(at, at + len); el.append(mk);
+      i = at + len;
+    }
+    el.append(text.slice(i));
+    return el;
+  }
+
+  function memoCard(m, query) {
+    const b = document.createElement('button');
+    b.className = 'memo-item';
+    b.dataset.id = m.id;
+    if (m.id === ui.currentId) b.setAttribute('aria-current', 'true');
+    const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; return highlight(s, text, query); };
+    b.append(span('title', (m.locked ? '🔒 ' : '') + displayTitle(m)));
+    b.append(m.pinned ? span('badge', '📌 ' + t('pinnedBadge')) : document.createElement('span'));
+    b.append(span('snippet', isHidden(m) ? t('lockedSnippet') : snippet(m)));
+    const tags = document.createElement('span');
+    tags.className = 'tags';
+    tags.append(...m.tags.slice(0, 4).map(g => span('tag', '#' + g)));
+    b.append(tags, span('date', fmtTime(m.updated_at)));
+    b.onclick = () => openMemo(m.id);
+    return b;
+  }
+
+  // 날짜별 묶음: 오늘 / 어제 / 12월 3일 (목)
+  const dayKey = iso => new Date(iso).toDateString();
+  function dayLabel(iso) {
+    const d = new Date(iso), today = new Date();
+    if (d.toDateString() === today.toDateString()) return t('today');
+    today.setDate(today.getDate() - 1);
+    if (d.toDateString() === today.toDateString()) return t('yesterday');
+    return new Intl.DateTimeFormat(I18n.lang, { month: 'long', day: 'numeric', weekday: 'short' }).format(d);
+  }
+
   function renderList() {
     const all = visible();
-    const memos = Search.filter(all, filters);
-    $('memo-list').replaceChildren(...memos.map(m => {
-      const li = document.createElement('li');
-      const b = document.createElement('button');
-      b.className = 'memo-item';
-      b.dataset.id = m.id;
-      if (m.id === ui.currentId) b.setAttribute('aria-current', 'true');
-      const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; return s; };
-      b.append(
-        span('title', (m.pinned ? '📌 ' : '') + (m.locked ? '🔒 ' : '') + displayTitle(m)),
-        span('snippet', isHidden(m) ? t('lockedSnippet') : snippet(m)),
-        span('date', fmtDate(m.updated_at)));
-      b.onclick = () => openMemo(m.id);
-      li.append(b);
-      return li;
-    }));
-    $('empty-list').hidden = memos.length > 0;
-    $('empty-list').textContent = all.length ? t('emptySearch') : t('emptyList');
+    // 홈: 최근 수정 순, 같은 날 안에서는 고정 먼저
+    const home = [...all].sort((a, b) => (dayKey(a.updated_at) === dayKey(b.updated_at) && a.pinned !== b.pinned)
+      ? (a.pinned ? -1 : 1) : b.updated_at.localeCompare(a.updated_at));
+    const out = [];
+    let last = null;
+    for (const m of home) {
+      if (dayKey(m.updated_at) !== last) {
+        last = dayKey(m.updated_at);
+        const h = document.createElement('h3'); h.className = 'day'; h.textContent = dayLabel(m.updated_at); out.push(h);
+      }
+      out.push(memoCard(m));
+    }
+    $('memo-list').replaceChildren(...out);
+    $('empty-list').hidden = all.length > 0;
+    $('empty-list').textContent = t('emptyList');
+    // 검색 화면
+    const found = Search.filter(all, filters);
+    $('search-list').replaceChildren(...found.map(m => memoCard(m, filters.query)));
+    $('search-count').textContent = found.length ? t('searchCount', { n: found.length }) : t(all.length ? 'emptySearch' : 'emptyList');
     renderWeek();
   }
 
@@ -112,6 +179,7 @@
     if (!m) { document.body.classList.remove('show-editor'); return; }
     if (hidden) return;
     $('content').value = m.content;
+    $('save-state').textContent = '✓ ' + t('saved');
     setMode(ui.mode, false);
     renderMeta();
   }
@@ -119,11 +187,16 @@
   function renderMeta() {
     const m = current();
     if (!m) return;
-    $('meta-tags').textContent = m.tags.map(g => '#' + g).join(' ');
+    $('meta-tags').replaceChildren(...m.tags.map(g => { const s = document.createElement('span'); s.className = 'tag'; s.textContent = '#' + g; return s; }));
+    // 템플릿 배지: "No.NN 이름" (템플릿이 지워졌으면 숨김)
+    const tpl = m.template_id && Api.getTemplate(m.template_id);
+    $('tpl-badge').hidden = !tpl;
+    if (tpl) $('tpl-badge').textContent = `No.${Templates.pad(Templates.number(tpl.id))} ${tpl.name}`;
     $('meta-time').textContent = t('updated', { date: fmtDate(m.updated_at) });
-    $('btn-pin').textContent = m.pinned ? t('unpin') : t('pin');
+    const label = (b, k) => { b.title = t(k); b.setAttribute('aria-label', t(k)); };
+    label($('btn-pin'), m.pinned ? 'unpin' : 'pin');
     $('btn-pin').setAttribute('aria-pressed', m.pinned);
-    $('btn-lock').textContent = m.locked ? t('lockOff') : t('lockOn');
+    label($('btn-lock'), m.locked ? 'lockOff' : 'lockOn');
     $('btn-lock').setAttribute('aria-pressed', !!m.locked);
     renderRelated(m);
   }
@@ -186,7 +259,7 @@
     try {
       Api.update(ui.currentId, { content, title: Search.titleOf(content), tags: Search.extractTags(content) });
       dirty = false;
-      $('save-state').textContent = t('saved');
+      $('save-state').textContent = '✓ ' + t('saved');
     } catch {
       toast(t('storageFull')); // dirty 유지 → 다음 입력 때 다시 저장 시도
       return;
@@ -211,13 +284,11 @@
     document.body.classList.add('show-editor');
   }
 
-  function newMemo(content = '') {
+  function newMemo(content = '', extra = {}) {
     flushSave();
     dropIfEmpty(ui.currentId);
-    Object.assign(filters, { query: '', tag: null });
-    $('search').value = '';
     let m;
-    try { m = Api.create({ content, title: Search.titleOf(content), tags: Search.extractTags(content) }); }
+    try { m = Api.create({ content, title: Search.titleOf(content), tags: Search.extractTags(content), ...extra }); }
     catch { toast(t('storageFull')); return; }
     ui.currentId = m.id;
     ui.mode = 'edit';
@@ -275,15 +346,16 @@
   }
 
   // 템플릿 적용: 지금 메모가 비어 있으면 채우고, 아니면 새 메모로
-  function useTemplate(content) {
+  function useTemplate(x) {
     const m = current();
     if (m && !isHidden(m) && !$('content').value.trim()) {
-      $('content').value = content;
+      Api.update(m.id, { template_id: x.id });
+      $('content').value = x.content;
       dirty = true;
       flushSave();
       setMode('edit', false);
       document.body.classList.add('show-editor');
-    } else newMemo(content);
+    } else newMemo(x.content, { template_id: x.id });
     const ta = $('content'), p = Templates.cursorPos(ta.value);
     ta.focus();
     ta.setSelectionRange(p, p);
@@ -325,8 +397,30 @@
 
   // ---------- 이벤트 ----------
   function bind() {
-    $('btn-new').onclick = () => newMemo();
-    $('btn-back').onclick = goBack;
+    $('side-new').onclick = () => newMemo();
+    $('btn-back').onclick = () => { goBack(); showView(ui.view); };
+    document.querySelectorAll('[data-view]').forEach(b => { b.onclick = () => leaveEditor(b.dataset.view); });
+
+    // 홈 새 메모 카드: 첫 글자를 치면 새 메모로 넘어가 이어서 입력
+    $('quick').addEventListener('input', e => {
+      if (e.isComposing) return;
+      const v = $('quick').value;
+      if (!v.trim()) return;
+      $('quick').value = '';
+      newMemo(v);
+    });
+    $('quick').addEventListener('compositionend', () => $('quick').dispatchEvent(new Event('input')));
+    $('btn-quick-save').onclick = () => {
+      flushSave();
+      if (!$('quick').value.trim()) $('quick').focus();
+    };
+    const toTemplates = () => leaveEditor('templates');
+    $('btn-tpl').onclick = toTemplates;
+    $('side-tpl').onclick = toTemplates;
+    $('btn-tpl-manage').onclick = () => Templates.manage(renderTemplates);
+    $('btn-tpl-new').onclick = () => Templates.manage(renderTemplates, true);
+    $('btn-strip-login').onclick = () => Auth.open();
+    Auth.onChange(() => showView(ui.view));
     $('search').oninput = e => { filters.query = e.target.value; renderList(); };
     $('search').onkeydown = e => {
       if (e.key !== 'Enter' || e.isComposing) return;
@@ -346,11 +440,12 @@
 
     $('content').oninput = scheduleSave;
     $('content').addEventListener('keydown', continueList);
-    $('toolbar').onclick = e => {
+    const fmt = e => {
       const b = e.target.closest('[data-fmt]');
-      if (b) b.dataset.fmt === 'template' ? Templates.open(useTemplate) : applyFormat(b.dataset.fmt);
+      if (b) b.dataset.fmt === 'template' ? toTemplates() : applyFormat(b.dataset.fmt);
     };
-    $('btn-tpl').onclick = () => Templates.open(useTemplate);
+    $('toolbar').onclick = fmt;
+    $('more-panel').addEventListener('click', e => { fmt(e); $('more').open = false; });
 
     $('btn-mode').onclick = () => { flushSave(); setMode(ui.mode === 'edit' ? 'view' : 'edit'); };
     $('btn-pin').onclick = () => {
@@ -409,10 +504,8 @@
       else newMemo(`# ${title}\n\n`);
     });
 
-    // 메뉴
-    const menu = $('menu');
-    document.addEventListener('click', e => { if (!menu.contains(e.target)) menu.open = false; });
-    menu.querySelector('.menu-panel').addEventListener('click', e => { if (e.target.closest('button:not(#btn-font-down):not(#btn-font-up)')) menu.open = false; });
+    // ⋯ 더보기: 바깥을 누르면 닫힘
+    document.addEventListener('click', e => { if (!$('more').contains(e.target)) $('more').open = false; });
     $('btn-import').onclick = () => $('file-input').click();
     $('file-input').onchange = async e => { await importFiles(e.target.files); e.target.value = ''; };
     $('btn-export-all').onclick = async () => {
@@ -424,15 +517,16 @@
       const files = memos.map(m => ({ name: Importer.fileName(displayTitle(m)) + '.md', text: Importer.toMarkdown(m) }));
       download(Importer.makeZip(files), `memos-${new Date().toISOString().slice(0, 10)}.zip`);
     };
-    $('btn-theme').onclick = () => { ui.theme = THEMES[(THEMES.indexOf(ui.theme) + 1) % THEMES.length]; saveUi(); applyPrefs(); };
-    const font = d => { ui.fontScale = Math.min(1.6, Math.max(0.8, Math.round((ui.fontScale + d) * 10) / 10)); saveUi(); applyPrefs(); };
-    $('btn-font-down').onclick = () => font(-0.1);
-    $('btn-font-up').onclick = () => font(0.1);
-    $('btn-lang').onclick = async () => {
-      ui.lang = I18n.lang === 'ko' ? 'en' : 'ko';
+    // 설정: 테마 · 글자 크기 · 언어
+    $('seg-theme').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { ui.theme = b.dataset.v; saveUi(); applyPrefs(); } };
+    $('seg-font').onclick = e => { const b = e.target.closest('[data-v]'); if (b) { ui.fontScale = +b.dataset.v; saveUi(); applyPrefs(); } };
+    $('seg-lang').onclick = async e => {
+      const b = e.target.closest('[data-v]');
+      if (!b || b.dataset.v === I18n.lang) return;
+      ui.lang = b.dataset.v;
       saveUi();
       await I18n.load(ui.lang);
-      applyPrefs(); renderTags(); renderList(); renderEditor();
+      applyPrefs(); showView(ui.view); renderTags(); renderList(); renderEditor();
     };
 
     // 파일 끌어다 놓기로 가져오기
@@ -444,11 +538,11 @@
       const mod = e.ctrlKey || e.metaKey;
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
       if (e.altKey && e.code === 'KeyN') { e.preventDefault(); newMemo(); }
-      else if ((mod && e.code === 'KeyK') || (e.key === '/' && !typing)) { e.preventDefault(); $('search').focus(); $('search').select(); }
+      else if ((mod && e.code === 'KeyK') || (e.key === '/' && !typing)) { e.preventDefault(); leaveEditor('search'); $('search').focus(); $('search').select(); }
       else if (mod && e.code === 'KeyE' && current() && !isHidden(current())) { e.preventDefault(); flushSave(); setMode(ui.mode === 'edit' ? 'view' : 'edit'); }
       else if (e.key === 'Escape' && !document.querySelector('dialog[open]')) { // 대화상자 닫기용 Esc는 대화상자만 닫음
         if (document.activeElement === $('search') && $('search').value) { $('search').value = ''; filters.query = ''; renderList(); }
-        else if (narrow.matches && current()) goBack();
+        else if (narrow.matches && current()) { goBack(); showView(ui.view); }
       }
     });
 
@@ -484,9 +578,10 @@
     bind();
     Sync.init(); // 로그인 상태 알림을 받기 위해 Auth.init보다 먼저
     Auth.init().catch(console.error); // 기다리지 않음 → 로그인 확인이 메모 입력을 막지 않게
+    showView(ui.view);
     renderTags(); renderList(); renderEditor();
-    // 마지막 작성 중 메모 복원, 없거나 잠긴 메모면 바로 빈 메모 커서
-    if (!current() || current().locked) return newMemo();
+    // 마지막 작성 중 메모 복원, 없거나 잠긴 메모면 홈의 새 메모 칸에 바로 커서
+    if (!current() || current().locked) { ui.currentId = null; renderEditor(); if (ui.view !== 'home') showView('home'); return $('quick').focus(); }
     document.body.classList.add('show-editor');
     if (ui.mode === 'edit') $('content').focus();
   }

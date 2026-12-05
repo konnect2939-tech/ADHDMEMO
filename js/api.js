@@ -48,7 +48,7 @@ const Api = (() => {
     create(fields = {}) {
       const t = now();
       const m = { id: newId(), content: '', title: '', tags: [], pinned: false, locked: false,
-        source: 'local', external_id: null, created_at: t, updated_at: t, deleted_at: null, ...fields };
+        source: 'local', external_id: null, template_id: null, created_at: t, updated_at: t, deleted_at: null, ...fields };
       memos.push(m);
       persist();
       wrote('memos', m);
@@ -83,7 +83,7 @@ const Api = (() => {
     onChange(cb) { listeners[KEY].push(cb); },
 
     // ---------- 사용자 템플릿 ----------
-    listTemplates: () => templates.filter(x => !x.deleted_at).sort((a, b) => a.name.localeCompare(b.name)),
+    listTemplates: () => templates.filter(x => !x.deleted_at).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)), // 만든 순서 = 카드 번호
     getTemplate: id => { const x = findTpl(id); return x && !x.deleted_at ? x : undefined; },
     createTemplate(fields = {}) {
       const t = now();
