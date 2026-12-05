@@ -4,184 +4,143 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>메모</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;600;700&family=Nanum+Pen+Script&display=swap">
-<link rel="stylesheet" href="css/style.css?v=55e319a">
+<link rel="stylesheet" href="css/style.css?v=543251d">
 </head>
-<body class="view-home">
+<body>
+<header class="topbar">
+  <button id="btn-back" class="icon only-mobile" data-i18n-title="back">←</button>
+  <h1 class="brand" data-i18n="appName">메모</h1>
+  <input id="search" type="search" autocomplete="off" data-i18n-ph="searchPlaceholder" data-i18n-title="searchPlaceholder">
+  <button id="btn-new" class="primary" data-i18n-title="newMemoHint"><span data-i18n="newMemo"></span></button>
+  <button id="btn-tpl" class="tpl-top" data-i18n="tplButton" data-i18n-title="tplButtonHint"></button>
+  <details class="menu" id="menu">
+    <summary class="icon" data-i18n-title="menu">⋯</summary>
+    <div class="menu-panel">
+      <button id="btn-import" data-i18n="import"></button>
+      <button id="btn-export-all" data-i18n="exportAll"></button>
+      <button id="btn-lock-settings" data-i18n="lockSettings"></button>
+      <button id="btn-auth" data-i18n="authMenu"></button>
+      <hr>
+      <button id="btn-theme"></button>
+      <div class="row"><span data-i18n="fontSize"></span><button id="btn-font-down">A−</button><button id="btn-font-up">A+</button></div>
+      <button id="btn-lang">한국어 / English</button>
+      <hr>
+      <p class="hint" data-i18n="shortcuts"></p>
+    </div>
+  </details>
+  <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
+</header>
+
 <div id="banner" class="banner" hidden></div>
 
-<!-- 넓은 화면: 왼쪽 단 -->
-<aside class="side">
-  <div class="side-hero">
-    <img class="hero-img light-only" src="img/hero-cheer-light.svg" alt="">
-    <img class="hero-img dark-only" src="img/hero-cheer-dark.svg" alt="">
-    <span class="hero-tag" data-i18n="heroTag"></span>
-    <span class="hero-title" data-i18n="appName"></span>
-  </div>
-  <button id="side-tpl" class="btn yellow wide" data-i18n="tplStart"></button>
-  <button id="side-new" class="btn primary wide" data-i18n-title="newMemoHint"><span data-i18n="newMemo"></span></button>
-  <nav class="side-nav" aria-label="menu">
-    <button data-view="home" data-i18n="navHome"></button>
-    <button data-view="templates" data-i18n="navTemplates"></button>
-    <button data-view="search" data-i18n="navSearch"></button>
-    <button data-view="settings" data-i18n="navSettings"></button>
-  </nav>
-</aside>
-
 <main class="layout">
-  <section class="listcol">
-    <!-- 홈 -->
-    <div id="view-home" class="view">
-      <header class="hero">
-        <img class="hero-img light-only" src="img/hero-cheer-light.svg" alt="">
-        <img class="hero-img dark-only" src="img/hero-cheer-dark.svg" alt="">
-        <span class="hero-tag" data-i18n="heroTag"></span>
-        <h1 class="hero-title" data-i18n="appName"></h1>
-      </header>
-      <p class="hand" data-i18n="heroHand"></p>
-      <div class="card quick">
-        <label for="quick" class="quick-label" data-i18n="newMemoCard"></label>
-        <textarea id="quick" rows="3" spellcheck="false" data-i18n-ph="contentPlaceholder"></textarea>
-        <div class="quick-actions">
-          <button id="btn-tpl" class="btn yellow" data-i18n-title="tplButtonHint"><span data-i18n="tplStart"></span></button>
-          <button id="btn-quick-save" class="btn primary" data-i18n="save"></button>
-        </div>
+  <aside class="sidebar">
+    <p id="week-count" class="week-count"></p>
+    <details class="filters" id="filters">
+      <summary data-i18n="filters"></summary>
+      <div class="filter-row">
+        <label><span data-i18n="dateFrom"></span><input id="f-from" type="date"></label>
+        <label><span data-i18n="dateTo"></span><input id="f-to" type="date"></label>
+        <label><span data-i18n="source"></span>
+          <select id="f-source">
+            <option value="" data-i18n="sourceAll"></option>
+            <option value="local" data-i18n="source_local"></option>
+            <option value="file" data-i18n="source_file"></option>
+          </select>
+        </label>
+        <button id="f-reset" data-i18n="filterReset"></button>
       </div>
-      <p id="login-strip" class="strip" hidden><span data-i18n="loginStrip"></span><button id="btn-strip-login" class="link" data-i18n="loginLink"></button></p>
-      <p id="week-count" class="week-count"></p>
-      <div id="memo-list" class="memo-list"></div>
-      <p id="empty-list" class="empty" hidden></p>
-    </div>
-
-    <!-- 템플릿 -->
-    <div id="view-templates" class="view">
-      <header class="hero">
-        <img class="hero-img light-only" src="img/hero-run-light.svg" alt="">
-        <img class="hero-img dark-only" src="img/hero-run-dark.svg" alt="">
-        <span class="hero-tag" data-i18n="tplHeroTag"></span>
-        <h1 class="hero-title" data-i18n="tplHeroTitle"></h1>
-      </header>
-      <p class="hand" data-i18n="tplHand"></p>
-      <div class="sec-head"><h2 data-i18n="tplQuestion"></h2><button id="btn-tpl-manage" class="link" data-i18n="tplManage"></button></div>
-      <div id="tpl-cards" class="tpl-cards"></div>
-      <button id="btn-tpl-new" class="btn dashed wide" data-i18n="tplNewCard"></button>
-    </div>
-
-    <!-- 검색 -->
-    <div id="view-search" class="view">
-      <h1 class="page-title" data-i18n="searchTitle"></h1>
-      <input id="search" class="search-box" type="search" autocomplete="off" data-i18n-ph="searchPlaceholder" data-i18n-title="searchPlaceholder">
-      <p class="muted" data-i18n="searchHint"></p>
-      <div id="tag-bar" class="tag-bar"></div>
-      <details class="filters" id="filters">
-        <summary class="chip" data-i18n="filters"></summary>
-        <div class="filter-row">
-          <label><span data-i18n="dateFrom"></span><input id="f-from" type="date"></label>
-          <label><span data-i18n="dateTo"></span><input id="f-to" type="date"></label>
-          <label><span data-i18n="source"></span>
-            <select id="f-source">
-              <option value="" data-i18n="sourceAll"></option>
-              <option value="local" data-i18n="source_local"></option>
-              <option value="file" data-i18n="source_file"></option>
-            </select>
-          </label>
-          <button id="f-reset" class="btn" data-i18n="filterReset"></button>
-        </div>
-      </details>
-      <p id="search-count" class="count"></p>
-      <div id="search-list" class="memo-list"></div>
-    </div>
-
-    <!-- 설정 -->
-    <div id="view-settings" class="view">
-      <header class="hero hero-short">
-        <img class="hero-img light-only" src="img/hero-cheer-light.svg" alt="">
-        <img class="hero-img dark-only" src="img/hero-cheer-dark.svg" alt="">
-        <h1 class="hero-title" data-i18n="settingsTitle"></h1>
-      </header>
-      <div class="card set-group">
-        <h2 data-i18n="language"></h2>
-        <div class="seg" id="seg-lang"><button data-v="ko">한국어</button><button data-v="en">English</button></div>
-      </div>
-      <div class="card set-group">
-        <h2 data-i18n="theme"></h2>
-        <div class="seg" id="seg-theme">
-          <button data-v="system" data-i18n="theme_system"></button><button data-v="light" data-i18n="theme_light"></button><button data-v="dark" data-i18n="theme_dark"></button>
-        </div>
-      </div>
-      <div class="card set-group">
-        <h2 data-i18n="fontSize"></h2>
-        <div class="seg" id="seg-font">
-          <button data-v="0.9" data-i18n="fontSmall"></button><button data-v="1" data-i18n="fontNormal"></button><button data-v="1.15" data-i18n="fontLarge"></button><button data-v="1.3" data-i18n="fontXL"></button>
-        </div>
-        <p class="font-preview" data-i18n="fontPreview"></p>
-      </div>
-      <button id="btn-auth" class="card row-btn"><span id="auth-row-label" data-i18n="authMenu"></span><span aria-hidden="true">›</span></button>
-      <button id="btn-lock-settings" class="card row-btn"><span data-i18n="lockSettings"></span><span aria-hidden="true">›</span></button>
-      <button id="btn-import" class="card row-btn"><span data-i18n="import"></span><span aria-hidden="true">›</span></button>
-      <button id="btn-export-all" class="card row-btn"><span data-i18n="exportAll"></span><span aria-hidden="true">›</span></button>
-      <p class="muted shortcuts" data-i18n="shortcuts"></p>
-      <input id="file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" multiple hidden>
-    </div>
-  </section>
+    </details>
+    <div id="folder-bar" class="tag-bar folder-bar"></div>
+    <div id="tag-bar" class="tag-bar" hidden></div>
+    <ul id="memo-list" class="memo-list"></ul>
+    <p id="empty-list" class="empty" hidden></p>
+  </aside>
 
   <section class="editor">
     <div id="no-memo" class="empty-editor"><p data-i18n="noMemoSelected"></p></div>
     <div id="locked-pane" class="empty-editor" hidden>
-      <div><p data-i18n="lockedPane"></p><button id="btn-unlock" class="btn primary" data-i18n="lockUnlockTitle"></button></div>
+      <div><p data-i18n="lockedPane"></p><button id="btn-unlock" class="primary" data-i18n="lockUnlockTitle"></button></div>
     </div>
     <div id="memo-pane" class="memo-pane" hidden>
-      <div class="editor-top">
-        <button id="btn-back" class="icon" data-i18n-title="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
-        <span id="save-state" class="save-state" aria-live="polite"></span>
-        <button id="btn-pin" class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/></svg></button>
-        <button id="btn-lock" class="icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
-        <button id="btn-mode" class="btn"></button>
-        <details class="menu" id="more">
-          <summary class="icon" data-i18n-title="more">⋯</summary>
-          <div class="menu-panel" id="more-panel">
-            <button data-fmt="bold" data-i18n="fmtBold"></button>
-            <button data-fmt="link" data-i18n="fmtLink"></button>
-            <button data-fmt="memoLink" data-i18n="fmtMemoLink"></button>
-            <button id="btn-export" data-i18n="exportOne"></button>
-            <button id="btn-delete" class="danger" data-i18n="delete"></button>
-          </div>
-        </details>
+      <div class="editor-head">
+        <div id="toolbar" class="toolbar" role="toolbar">
+          <!-- 글꼴 도구: 보이는 모양(크기·폰트) + 밑줄·취소선·형광펜 -->
+          <details class="menu tool-menu" id="tool-font">
+            <summary><span aria-hidden="true">Aa</span> <span data-i18n="toolFont"></span></summary>
+            <div class="menu-panel tool-panel">
+              <div class="row"><span data-i18n="fontSize"></span><button data-font-step="-0.1">A−</button><button data-font-step="0.1">A+</button></div>
+              <p class="tool-label" data-i18n="fontFamily"></p>
+              <div id="font-list" class="tool-grid">
+                <button data-font="system" data-i18n="font_system"></button>
+                <button data-font="gothic" data-i18n="font_gothic"></button>
+                <button data-font="myeongjo" data-i18n="font_myeongjo"></button>
+                <button data-font="round" data-i18n="font_round"></button>
+                <button data-font="pen" data-i18n="font_pen"></button>
+              </div>
+              <p class="tool-label" data-i18n="textStyle"></p>
+              <div class="tool-grid">
+                <button data-fmt="underline" data-i18n-title="fmtUnderline"><u>U</u></button>
+                <button data-fmt="strike" data-i18n-title="fmtStrike"><s>S</s></button>
+                <button data-fmt="mark" data-i18n-title="fmtMark"><mark>H</mark></button>
+              </div>
+            </div>
+          </details>
+          <!-- 서식 도구: md 작성 기호 -->
+          <details class="menu tool-menu" id="tool-md">
+            <summary><span aria-hidden="true">✎</span> <span data-i18n="toolMd"></span></summary>
+            <div class="menu-panel tool-panel">
+              <div class="tool-grid">
+                <button data-fmt="h1" data-i18n-title="fmtH1">H1</button>
+                <button data-fmt="h2" data-i18n-title="fmtH2">H2</button>
+                <button data-fmt="h3" data-i18n-title="fmtH3">H3</button>
+                <button data-fmt="bold" data-i18n-title="fmtBold"><b>B</b></button>
+                <button data-fmt="ul" data-i18n-title="fmtList">•</button>
+                <button data-fmt="ol" data-i18n-title="fmtOrdered">1.</button>
+                <button data-fmt="quote" data-i18n-title="fmtQuote">❝</button>
+                <button data-fmt="hr" data-i18n-title="fmtHr">―</button>
+                <button data-fmt="link" data-i18n-title="fmtLink">🔗</button>
+                <button data-fmt="memoLink" data-i18n-title="fmtMemoLink">[[ ]]</button>
+              </div>
+            </div>
+          </details>
+        </div>
+        <div class="editor-actions">
+          <button id="btn-mode"></button>
+          <!-- 더보기: 가끔 쓰는 기능 (고정 · 잠금 · 내려받기 · 삭제) -->
+          <details class="menu tool-menu" id="tool-more">
+            <summary data-i18n-title="moreActions">⋯</summary>
+            <div class="menu-panel tool-panel more-panel">
+              <button id="btn-pin"></button>
+              <button id="btn-lock"></button>
+              <button id="btn-move" data-i18n="moveToFolder"></button>
+              <button id="btn-export" data-i18n="exportOne"></button>
+              <button id="btn-delete" class="danger" data-i18n="delete"></button>
+            </div>
+          </details>
+        </div>
       </div>
-      <div id="toolbar" class="toolbar" role="toolbar">
-        <button data-fmt="h"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v16M18 4v16M6 12h12"/></svg><span data-i18n="fmtHeading"></span></button>
-        <button data-fmt="ul"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg><span data-i18n="fmtList"></span></button>
-        <button data-fmt="task"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span data-i18n="fmtTask"></span></button>
-        <button data-fmt="template"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg><span data-i18n="tplButton"></span></button>
-      </div>
-      <div class="editor-body">
-        <p id="tpl-badge" class="tpl-badge" hidden></p>
-        <textarea id="content" spellcheck="false" data-i18n-ph="contentPlaceholder" data-i18n-title="contentPlaceholder"></textarea>
-        <article id="preview" class="preview" hidden></article>
-      </div>
+      <textarea id="content" spellcheck="false" data-i18n-ph="contentPlaceholder" data-i18n-title="contentPlaceholder"></textarea>
+      <article id="preview" class="preview" hidden></article>
       <div id="related" class="related" hidden>
         <div id="similar-box" hidden><span class="related-label" data-i18n="similar"></span><span id="similar-list"></span></div>
         <div id="backlink-box" hidden><span class="related-label" data-i18n="backlinks"></span><span id="backlink-list"></span></div>
       </div>
-      <footer class="meta"><span id="meta-tags" class="tags"></span><span id="meta-time"></span></footer>
+      <footer class="meta"><span id="meta-folder"></span><span id="meta-tags"></span><span id="meta-time"></span><span id="save-state"></span></footer>
     </div>
   </section>
 </main>
-
-<!-- 폰: 하단 메뉴 -->
-<nav class="bottom-nav" aria-label="menu">
-  <button data-view="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg><span data-i18n="navHome"></span></button>
-  <button data-view="templates"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg><span data-i18n="navTemplates"></span></button>
-  <button data-view="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></svg><span data-i18n="navSearch"></span></button>
-  <button data-view="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><span data-i18n="navSettings"></span></button>
-</nav>
 
 <dialog id="tpl-dialog" class="lock-dialog tpl-dialog" aria-labelledby="tpl-title">
   <form method="dialog" class="lock-close"><button data-i18n-title="close">✕</button></form>
   <h2 id="tpl-title"></h2>
   <div id="tpl-body" class="tpl-body"></div>
+</dialog>
+
+<dialog id="folder-dialog" class="lock-dialog tpl-dialog" aria-labelledby="folder-title">
+  <form method="dialog" class="lock-close"><button data-i18n-title="close">✕</button></form>
+  <h2 id="folder-title"></h2>
+  <div id="folder-body" class="tpl-body"></div>
 </dialog>
 
 <dialog id="lock-dialog" class="lock-dialog">
@@ -192,18 +151,13 @@
   <div id="lock-body" class="lock-body"></div>
 </dialog>
 
-<dialog id="auth-dialog" class="lock-dialog auth-sheet" aria-labelledby="auth-title">
-  <div class="sheet-hero">
-    <img class="hero-img light-only" src="img/hero-cheer-light.svg" alt="">
-    <img class="hero-img dark-only" src="img/hero-cheer-dark.svg" alt="">
-  </div>
+<dialog id="auth-dialog" class="lock-dialog" aria-labelledby="auth-title">
   <form method="dialog" class="lock-close"><button data-i18n-title="close">✕</button></form>
-  <div class="sheet-body">
   <h2 id="auth-title"></h2>
   <p id="auth-msg" class="lock-msg" aria-live="polite"></p>
   <div id="auth-main" class="auth-view">
     <button type="button" class="auth-wide" data-provider="google" data-i18n="authGoogle"></button>
-    <button type="button" class="auth-wide kakao" data-provider="kakao" data-i18n="authKakao"></button>
+    <button type="button" class="auth-wide" data-provider="kakao" data-i18n="authKakao"></button>
     <p class="auth-divider"><span data-i18n="authOr"></span></p>
     <div id="auth-tabs" class="lock-tabs auth-tabs">
       <button type="button" class="tab" data-mode="signin" data-i18n="authTabSignIn"></button>
@@ -212,9 +166,7 @@
     </div>
     <form id="auth-form" class="auth-view">
       <label class="auth-field"><span data-i18n="authEmail"></span><input id="auth-email" type="email" name="email" autocomplete="email" required></label>
-      <label class="auth-field" id="auth-pw-row"><span data-i18n="authPassword"></span>
-        <span class="pw-wrap"><input id="auth-password" type="password" name="password" autocomplete="current-password" minlength="6"><button type="button" id="auth-pw-toggle" class="pw-eye" aria-pressed="false" data-i18n-title="showPassword">👁</button></span>
-      </label>
+      <label class="auth-field" id="auth-pw-row"><span data-i18n="authPassword"></span><input id="auth-password" type="password" name="password" autocomplete="current-password" minlength="6"></label>
       <button type="submit" id="auth-submit" class="primary auth-wide"></button>
     </form>
     <p class="muted" data-i18n="authLocalNote"></p>
@@ -227,23 +179,23 @@
     <p id="auth-user"></p>
     <button type="button" id="auth-signout" class="auth-wide" data-i18n="authSignOut"></button>
   </div>
-  </div>
 </dialog>
 
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-action" hidden></button></div>
 
-<script src="js/vendor/marked.min.js?v=55e319a"></script>
-<script src="js/vendor/purify.min.js?v=55e319a"></script>
-<script src="js/api.js?v=55e319a"></script>
-<script src="js/search.js?v=55e319a"></script>
-<script src="js/import.js?v=55e319a"></script>
-<script src="js/i18n.js?v=55e319a"></script>
-<script src="js/lock.js?v=55e319a"></script>
-<script src="js/vendor/supabase.js?v=55e319a"></script>
-<script src="js/config.js?v=55e319a"></script>
-<script src="js/auth.js?v=55e319a"></script>
-<script src="js/sync.js?v=55e319a"></script>
-<script src="js/templates.js?v=55e319a"></script>
-<script src="js/memo.js?v=55e319a"></script>
+<script src="js/vendor/marked.min.js?v=543251d"></script>
+<script src="js/vendor/purify.min.js?v=543251d"></script>
+<script src="js/api.js?v=543251d"></script>
+<script src="js/search.js?v=543251d"></script>
+<script src="js/import.js?v=543251d"></script>
+<script src="js/i18n.js?v=543251d"></script>
+<script src="js/lock.js?v=543251d"></script>
+<script src="js/vendor/supabase.js?v=543251d"></script>
+<script src="js/config.js?v=543251d"></script>
+<script src="js/auth.js?v=543251d"></script>
+<script src="js/sync.js?v=543251d"></script>
+<script src="js/templates.js?v=543251d"></script>
+<script src="js/folders.js?v=543251d"></script>
+<script src="js/memo.js?v=543251d"></script>
 </body>
 </html>

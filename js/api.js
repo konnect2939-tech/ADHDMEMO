@@ -2,19 +2,22 @@
 const Api = (() => {
   const KEY = 'memo.v1.memos';
   const TPL_KEY = 'memo.v1.templates';
+  const FOLDER_KEY = 'memo.v1.folders';
   const UI_KEY = 'memo.v1.ui'; // memo.js가 마지막으로 연 메모 id(currentId)를 저장하는 곳
   const TRASH_DAYS = 30;
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   const read = key => { try { return JSON.parse(localStorage.getItem(key)) || []; } catch { return []; } };
-  let memos = read(KEY), templates = read(TPL_KEY);
+  let memos = read(KEY), templates = read(TPL_KEY), folders = read(FOLDER_KEY);
   // 용량 초과 시 throw → 호출 쪽에서 사용자에게 알림 (메모 유실 방지)
   const persist = () => localStorage.setItem(KEY, JSON.stringify(memos));
   const persistTpl = () => localStorage.setItem(TPL_KEY, JSON.stringify(templates));
+  const persistFolders = () => localStorage.setItem(FOLDER_KEY, JSON.stringify(folders));
   const now = () => new Date().toISOString();
   // 처음부터 UUID → 나중에 계정 연결 시 업로드해도 id 충돌 없음
   const newId = () => crypto.randomUUID();
   const find = id => memos.find(m => m.id === id);
   const findTpl = id => templates.find(x => x.id === id);
+  const findFolder = id => folders.find(x => x.id === id);
   const keep = limit => x => !x.deleted_at || new Date(x.deleted_at).getTime() > limit;
   // 저장할 때마다 sync.js에 알림 (로그인 안 했으면 아무것도 안 함)
   const wrote = (table, rec) => api.onWrite && api.onWrite(table, { ...rec });
@@ -31,10 +34,11 @@ const Api = (() => {
   }
 
   // 다른 탭에서 바뀌면 다시 읽고 알려줌 (실시간 동기화 흉내)
-  const listeners = { [KEY]: [], [TPL_KEY]: [] };
+  const listeners = { [KEY]: [], [TPL_KEY]: [], [FOLDER_KEY]: [] };
   if (typeof window !== 'undefined') window.addEventListener('storage', e => {
     if (e.key === KEY) memos = read(KEY);
     else if (e.key === TPL_KEY) templates = read(TPL_KEY);
+    else if (e.key === FOLDER_KEY) folders = read(FOLDER_KEY);
     else return;
     listeners[e.key].forEach(cb => cb());
   });
@@ -48,7 +52,7 @@ const Api = (() => {
     create(fields = {}) {
       const t = now();
       const m = { id: newId(), content: '', title: '', tags: [], pinned: false, locked: false,
-        source: 'local', external_id: null, template_id: null, created_at: t, updated_at: t, deleted_at: null, ...fields };
+        source: 'local', external_id: null, folder_id: null, created_at: t, updated_at: t, deleted_at: null, ...fields };
       memos.push(m);
       persist();
       wrote('memos', m);
@@ -74,16 +78,18 @@ const Api = (() => {
     },
     purge() {
       const limit = Date.now() - TRASH_DAYS * 864e5;
-      const before = memos.length, tplBefore = templates.length;
+      const before = memos.length, tplBefore = templates.length, folderBefore = folders.length;
       memos = memos.filter(keep(limit));
       templates = templates.filter(keep(limit));
+      folders = folders.filter(keep(limit));
       if (memos.length !== before) persist();
       if (templates.length !== tplBefore) persistTpl();
+      if (folders.length !== folderBefore) persistFolders();
     },
     onChange(cb) { listeners[KEY].push(cb); },
 
     // ---------- 사용자 템플릿 ----------
-    listTemplates: () => templates.filter(x => !x.deleted_at).sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)), // 만든 순서 = 카드 번호
+    listTemplates: () => templates.filter(x => !x.deleted_at).sort((a, b) => a.name.localeCompare(b.name)),
     getTemplate: id => { const x = findTpl(id); return x && !x.deleted_at ? x : undefined; },
     createTemplate(fields = {}) {
       const t = now();
@@ -109,13 +115,44 @@ const Api = (() => {
     },
     onTemplatesChange(cb) { listeners[TPL_KEY].push(cb); },
 
+    // ---------- 폴더 (선택 기능, 결정 0006) ----------
+    listFolders: () => folders.filter(x => !x.deleted_at).sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    getFolder: id => { const x = findFolder(id); return x && !x.deleted_at ? x : undefined; },
+    createFolder(name) {
+      const t = now();
+      const x = { id: newId(), name, created_at: t, updated_at: t, deleted_at: null };
+      folders.push(x);
+      persistFolders();
+      wrote('folders', x);
+      return x;
+    },
+    renameFolder(id, name) {
+      const x = findFolder(id);
+      if (!x) return null;
+      Object.assign(x, { name, updated_at: now() });
+      persistFolders();
+      wrote('folders', x);
+      return x;
+    },
+    // 폴더만 지움: 안의 메모는 지우지 않고 "폴더 없음"으로 (전체에 그대로 남음)
+    removeFolder(id) {
+      const x = findFolder(id);
+      if (!x) return;
+      for (const m of memos) if (m.folder_id === id) this.update(m.id, { folder_id: null });
+      x.deleted_at = x.updated_at = now();
+      persistFolders();
+      wrote('folders', x);
+    },
+    onFoldersChange(cb) { listeners[FOLDER_KEY].push(cb); },
+
     // ---------- 동기화용 (sync.js) ----------
     // 삭제 표시된 것까지 전부
-    all: table => (table === 'memos' ? memos : templates).map(x => ({ ...x })),
+    all: table => ({ memos, templates, folders })[table].map(x => ({ ...x })),
     // 서버에서 받은 행으로 바꾼 목록을 저장하고 화면에 알림 (onWrite는 부르지 않음 → 다시 올리지 않음)
     replaceAll(table, list) {
       if (table === 'memos') { memos = list; persist(); listeners[KEY].forEach(cb => cb()); }
-      else { templates = list; persistTpl(); listeners[TPL_KEY].forEach(cb => cb()); }
+      else if (table === 'templates') { templates = list; persistTpl(); listeners[TPL_KEY].forEach(cb => cb()); }
+      else { folders = list; persistFolders(); listeners[FOLDER_KEY].forEach(cb => cb()); }
     },
   };
   return api;

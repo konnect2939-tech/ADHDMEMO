@@ -24,6 +24,8 @@ const Search = (() => {
   function plain(md) {
     return md
       .replace(/```\w*\n?/g, '')
+      .replace(/<\/?(?:u|mark)>/gi, '') // 밑줄 · 형광펜
+      .replace(/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/gm, '') // 구분선
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/\[\[([^\]]+)\]\]/g, '$1')
       .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -39,7 +41,9 @@ const Search = (() => {
 
   // 검색: 모든 단어 AND. "#태그"=태그, 초성만 입력=초성 검색
   // ponytail: 전체 메모 선형 검색(매번 plain/초성 계산), 수천 개 넘으면 서버 PGroonga로
-  function filter(memos, { query = '', tag = null, from = '', to = '', source = '' } = {}) {
+  // folder: 폴더 id (null = 전체). 검색어가 있으면 폴더와 상관없이 전체에서 찾음 (넣어 둔 메모를 못 찾는 일 방지)
+  function filter(memos, { query = '', tag = null, from = '', to = '', source = '', folder = null } = {}) {
+    if (folder && !query.trim()) memos = memos.filter(m => m.folder_id === folder);
     const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
     const toEnd = to && new Date(to + 'T23:59:59.999');
     const fromStart = from && new Date(from + 'T00:00:00');

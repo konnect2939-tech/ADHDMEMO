@@ -1,17 +1,19 @@
 // 동기화: 로그인한 사용자만. 브라우저에 먼저 저장 → "올릴 목록"에 넣고 → Supabase에 올림 (결정 0004)
 // 로그인 안 했으면 아무것도 하지 않음 (Supabase 접속 없음, 결정 0002)
 const Sync = (() => {
-  const PENDING_KEY = 'memo.v1.pending';   // { memos: {id: 기록}, templates: {id: 기록} } 아직 못 올린 것
+  const PENDING_KEY = 'memo.v1.pending';   // { memos: {id: 기록}, templates: {…}, folders: {…} } 아직 못 올린 것
   const STATE_KEY = 'memo.v1.sync';        // { userId, pulled: { memos: 시각, templates: 시각 } }
   const COLS = {
-    memos: ['id', 'content', 'title', 'tags', 'pinned', 'locked', 'source', 'external_id', 'template_id', 'created_at', 'updated_at', 'deleted_at'],
+    memos: ['id', 'content', 'title', 'tags', 'pinned', 'locked', 'source', 'external_id', 'template_id', 'folder_id', 'created_at', 'updated_at', 'deleted_at'],
     templates: ['id', 'name', 'content', 'created_at', 'updated_at', 'deleted_at'],
+    folders: ['id', 'name', 'created_at', 'updated_at', 'deleted_at'],
   };
   const TABLES = Object.keys(COLS);
   const PAGE = 1000;
 
   const readJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch { return d; } };
-  let pending = readJson(PENDING_KEY, { memos: {}, templates: {} });
+  let pending = readJson(PENDING_KEY, {});
+  for (const t of TABLES) pending[t] ||= {}; // 표가 늘어도(폴더) 예전에 저장된 목록과 호환
   let state = readJson(STATE_KEY, { userId: null, pulled: {} });
   const savePending = () => localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
   const saveState = () => localStorage.setItem(STATE_KEY, JSON.stringify(state));
@@ -19,6 +21,7 @@ const Sync = (() => {
   const time = s => (s ? new Date(s).getTime() : 0);
 
   let sb = null, channel = null, pushing = null, pullTimer = null;
+  let again = false; // 올리는 도중 새로 저장된 것이 있으면 끝나고 한 번 더 올림
 
   // 서버에서 받은 행을 브라우저 목록에 합침: updated_at이 더 최신인 쪽을 남김 (순수 함수 → 테스트)
   function merge(local, remote, table) {
@@ -36,6 +39,7 @@ const Sync = (() => {
   // 저장할 때마다 불림 → 올릴 목록에 넣고 곧바로 올리기 시도
   function enqueue(table, rec) {
     pending[table][rec.id] = pick(table, rec);
+    if (pushing) again = true;
     try { savePending(); } catch { /* 저장 공간 부족: 메모 자체는 이미 저장됨, 다음에 전체 비교로 복구 */ }
     push();
   }
@@ -53,7 +57,10 @@ const Sync = (() => {
         for (const r of rows) if (pending[table][r.id]?.updated_at === r.updated_at) delete pending[table][r.id];
         savePending();
       }
-    })().finally(() => { pushing = null; });
+    })().finally(() => {
+      pushing = null;
+      if (again) { again = false; push(); }
+    });
     return pushing;
   }
 
@@ -95,7 +102,7 @@ const Sync = (() => {
 
   async function start(user) {
     sb = Auth.client();
-    // 이 브라우저에서 이 계정으로 처음 로그인 → 브라우저의 메모·템플릿 전체를 올릴 목록에 넣음 (UUID라 중복 없음)
+    // 이 브라우저에서 이 계정으로 처음 로그인 → 브라우저의 메모·템플릿·폴더 전체를 올릴 목록에 넣음 (UUID라 중복 없음)
     if (state.userId !== user.id) {
       state = { userId: user.id, pulled: {} };
       for (const table of TABLES) for (const rec of Api.all(table)) pending[table][rec.id] = pick(table, rec);
@@ -118,7 +125,7 @@ const Sync = (() => {
     await push();
     if (pendingCount()) throw Object.assign(new Error('pending'), { code: 'sync_pending' });
     stop();
-    for (const k of ['memo.v1.memos', 'memo.v1.templates', PENDING_KEY, STATE_KEY]) localStorage.removeItem(k);
+    for (const k of ['memo.v1.memos', 'memo.v1.templates', 'memo.v1.folders', PENDING_KEY, STATE_KEY]) localStorage.removeItem(k);
     // 화면 설정(테마·글자 크기·언어)은 남기고 마지막 메모만 지움
     try { localStorage.setItem('memo.v1.ui', JSON.stringify({ ...readJson('memo.v1.ui', {}), currentId: null })); } catch { /* 무시 */ }
   }
