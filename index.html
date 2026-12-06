@@ -2,9 +2,18 @@
 <html lang="ko" data-theme="system">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>메모</title>
-<link rel="stylesheet" href="css/style.css?v=14a5cb2">
+<!-- PWA: 홈 화면에 설치 (앱 이름·아이콘·색) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#FFFDF6">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="메모">
+<link rel="stylesheet" href="css/style.css?v=c7dbc8e">
 </head>
 <body>
 <header class="topbar">
@@ -181,21 +190,29 @@
   </div>
 </dialog>
 
+<!-- 홈 화면에 추가 안내 (폰 첫 방문 때 한 번) -->
+<div id="install-hint" class="install-hint" role="status" hidden>
+  <img src="icons/icon-192.png" alt="" width="40" height="40">
+  <span id="install-text"></span>
+  <button id="install-btn" class="primary" data-i18n="installButton"></button>
+  <button id="install-close" class="icon" data-i18n-title="close">✕</button>
+</div>
 <div id="toast" class="toast" role="status" aria-live="polite"><span id="toast-msg"></span><button id="toast-action" hidden></button></div>
 
-<script src="js/vendor/marked.min.js?v=14a5cb2"></script>
-<script src="js/vendor/purify.min.js?v=14a5cb2"></script>
-<script src="js/api.js?v=14a5cb2"></script>
-<script src="js/search.js?v=14a5cb2"></script>
-<script src="js/import.js?v=14a5cb2"></script>
-<script src="js/i18n.js?v=14a5cb2"></script>
-<script src="js/lock.js?v=14a5cb2"></script>
-<script src="js/vendor/supabase.js?v=14a5cb2"></script>
-<script src="js/config.js?v=14a5cb2"></script>
-<script src="js/auth.js?v=14a5cb2"></script>
-<script src="js/sync.js?v=14a5cb2"></script>
-<script src="js/templates.js?v=14a5cb2"></script>
-<script src="js/folders.js?v=14a5cb2"></script>
-<script src="js/memo.js?v=14a5cb2"></script>
+<script src="js/vendor/marked.min.js?v=c7dbc8e"></script>
+<script src="js/vendor/purify.min.js?v=c7dbc8e"></script>
+<script src="js/api.js?v=c7dbc8e"></script>
+<script src="js/search.js?v=c7dbc8e"></script>
+<script src="js/import.js?v=c7dbc8e"></script>
+<script src="js/i18n.js?v=c7dbc8e"></script>
+<script src="js/lock.js?v=c7dbc8e"></script>
+<script src="js/vendor/supabase.js?v=c7dbc8e"></script>
+<script src="js/config.js?v=c7dbc8e"></script>
+<script src="js/auth.js?v=c7dbc8e"></script>
+<script src="js/sync.js?v=c7dbc8e"></script>
+<script src="js/templates.js?v=c7dbc8e"></script>
+<script src="js/folders.js?v=c7dbc8e"></script>
+<script src="js/pwa.js?v=c7dbc8e"></script>
+<script src="js/memo.js?v=c7dbc8e"></script>
 </body>
 </html>

@@ -73,6 +73,8 @@
     document.documentElement.style.setProperty('--memo-font', FONTS[ui.fontFamily].css);
     document.querySelectorAll('[data-font]').forEach(b => b.setAttribute('aria-pressed', b.dataset.font === ui.fontFamily));
     $('btn-theme').textContent = `${t('theme')}: ${t('theme_' + ui.theme)}`;
+    // 폰 상단 상태 표시줄 색 = 헤더 색 (라이트/다크)
+    document.querySelector('meta[name="theme-color"]').content = getComputedStyle(document.documentElement).getPropertyValue('--panel').trim();
   }
 
   // ---------- 렌더링 ----------
@@ -683,6 +685,7 @@
     // 공유 링크(#tpl=)로 들어왔으면 템플릿 받기 창 (앱이 열려 있을 때 링크를 다시 눌러도)
     Templates.receive(toast);
     addEventListener('hashchange', () => Templates.receive(toast));
+    Pwa.init(); // 오프라인용 저장 + 폰 첫 방문 "홈 화면에 추가" 안내
     // 마지막 작성 중 메모 복원, 없거나 잠긴 메모면 바로 빈 메모 커서
     if (!current() || current().locked) return newMemo();
     document.body.classList.add('show-editor');

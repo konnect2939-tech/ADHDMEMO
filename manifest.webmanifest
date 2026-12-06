@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "메모 — 빠뜨리지 않게 도와주는 템플릿 메모",
+  "short_name": "메모",
+  "description": "정리 안 해도 쌓이고, 필요할 때 바로 꺼내 쓰는 메모",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFDF6",
+  "theme_color": "#FFFDF6",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

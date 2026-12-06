@@ -38,6 +38,7 @@ html { font-size: calc(16px * var(--font-scale)); }
 body {
   margin: 0; height: 100dvh; display: flex; flex-direction: column;
   background: var(--bg); color: var(--text);
+  padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right);
   font-family: "GangwonEduAll", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 
@@ -58,6 +59,7 @@ button.danger { color: var(--danger); }
 /* 상단 바 */
 .topbar {
   display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1.125rem;
+  padding-top: calc(0.75rem + env(safe-area-inset-top));
   background: var(--panel); border-bottom: 2px solid var(--line);
 }
 .brand { font-size: 1.625rem; font-weight: 800; letter-spacing: -0.5px; margin: 0 0.375rem 0 0; }
@@ -99,6 +101,7 @@ button.danger { color: var(--danger); }
 .sidebar {
   overflow-y: auto; border-right: 2px solid var(--line);
   display: flex; flex-direction: column; gap: 0.875rem; padding: 1rem;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   background-color: var(--bg);
   background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
   background-size: 22px 22px;
@@ -180,7 +183,7 @@ button.danger { color: var(--danger); }
 .swipe-row .memo-item { touch-action: pan-y; transition: transform 0.2s; }
 
 /* 편집기 */
-.empty-editor { flex: 1; display: grid; place-items: center; color: var(--muted); padding: 1rem; text-align: center; }
+.empty-editor { flex: 1; display: grid; place-items: center; color: var(--muted); padding: 1rem; padding-bottom: calc(1rem + env(safe-area-inset-bottom)); text-align: center; }
 .memo-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .editor-head {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0.625rem; padding: 0.75rem 1.125rem;
@@ -252,6 +255,7 @@ button.danger { color: var(--danger); }
 .related-label { font-size: 0.8rem; color: var(--muted); margin-right: 0.2rem; }
 .meta {
   display: flex; flex-wrap: wrap; gap: 0.75rem; padding: 0.5rem 1.5rem; background: var(--panel);
+  padding-bottom: calc(0.5rem + env(safe-area-inset-bottom));
   font-size: 0.8rem; color: var(--muted); border-top: 2px solid var(--line);
 }
 #save-state { margin-left: auto; font-weight: 700; }
@@ -272,7 +276,7 @@ button.danger { color: var(--danger); }
 .preview input[type="checkbox"] { width: 1.05rem; height: 1.05rem; margin-right: 0.4rem; vertical-align: -0.15rem; cursor: pointer; accent-color: #8C7CC8; }
 
 .toast {
-  position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%) translateY(1rem);
+  position: fixed; left: 50%; bottom: calc(1.5rem + env(safe-area-inset-bottom)); transform: translateX(-50%) translateY(1rem);
   display: flex; align-items: center; gap: 0.8rem;
   padding: 0.6rem 1rem; border: 2px solid var(--ink); border-radius: 10px; background: var(--ink); color: var(--cream);
   box-shadow: 3px 3px 0 var(--shadow); font-weight: 700;
@@ -280,6 +284,19 @@ button.danger { color: var(--danger); }
 }
 .toast.show { opacity: 1; transform: translateX(-50%); pointer-events: auto; }
 .toast button { background: var(--yellow); color: var(--ink); border-color: var(--cream); box-shadow: none; }
+
+/* 홈 화면에 추가 안내 (폰 첫 방문 때 한 번, 아래쪽 작은 띠) */
+.install-hint {
+  position: fixed; z-index: 20; display: flex; align-items: center; gap: 0.625rem; padding: 0.625rem 0.625rem 0.625rem 0.75rem;
+  left: calc(0.75rem + env(safe-area-inset-left)); right: calc(0.75rem + env(safe-area-inset-right));
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  max-width: 30rem; margin: 0 auto;
+  background: var(--yellow); color: var(--ink); border: 2px solid var(--ink); border-radius: 12px; box-shadow: 3px 3px 0 var(--shadow);
+}
+.install-hint img { flex: none; border: 2px solid var(--ink); border-radius: 9px; }
+.install-hint span { flex: 1; font-size: 0.9rem; font-weight: 700; line-height: 1.4; }
+.install-hint button { flex: none; background: var(--cream); color: var(--ink); border-color: var(--ink); }
+.install-hint .icon { width: 3rem; padding: 0; }
 
 /* 대화상자 (잠금 · 템플릿 · 폴더 · 로그인) */
 .lock-dialog {
@@ -364,6 +381,7 @@ button.danger { color: var(--danger); }
 /* 터치 기기: 터치 영역 최소 48px */
 @media (pointer: coarse) {
   button, .filter-row input, .filter-row select, .menu summary, #search { min-height: 48px; }
+  #search, .filter-row input, .filter-row select, .tpl-input, .auth-field input { font-size: max(16px, 1rem); }
   .tool-panel button { min-width: 48px; }
   .swipe-actions button { min-height: 0; }
 }
@@ -387,7 +405,11 @@ button.danger { color: var(--danger); }
   #content, .preview { margin: 0.75rem; padding: 0.75rem 1rem 1.5rem; }
   #content { background-position: 0 0.75rem; }
   /* 폰: 도구함은 화면 아래쪽에 넓게 (오른쪽으로 잘리지 않게) */
-  .tool-panel { position: fixed; top: auto; left: 0.75rem; right: 0.75rem; bottom: 0.75rem; width: auto; }
+  .tool-panel {
+    position: fixed; top: auto; width: auto; max-height: 70dvh; overflow-y: auto;
+    left: calc(0.75rem + env(safe-area-inset-left)); right: calc(0.75rem + env(safe-area-inset-right));
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) { .toast, .swipe-row .memo-item { transition: none; } button:active { transform: none; } }

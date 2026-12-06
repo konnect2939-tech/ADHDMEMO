@@ -188,5 +188,11 @@
   "emptyFolder": "This folder is empty. On a phone, swipe a memo right and tap 📁 Move; on a computer, use Move to folder in the ⋯ menu.",
   "pinnedOn": "📌 Pinned",
   "pinnedOff": "Unpinned",
-  "save": "Save"
+  "save": "Save",
+  "installHint": "Add to your home screen to open it like an app.",
+  "installHintIos": "Tap Share (□↑) → \"Add to Home Screen\" to open it like an app.",
+  "installButton": "Install",
+  "offlineTitle": "You are offline",
+  "offlineBody": "This page isn't saved on this device yet. Please open it again when you're back online. Your notes are still safe on this device.",
+  "offlineRetry": "Try again"
 }
